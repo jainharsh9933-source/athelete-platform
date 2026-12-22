@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ATHLETE — Training Dashboard</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+:root{color-scheme:dark;--bg:#0b0d12;--panel:#151922;--line:#293140;--muted:#9ba6b8;--accent:#c7f36b}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#f4f6fa;font:15px system-ui,Arial}header{padding:22px max(18px,calc((100% - 1050px)/2));border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center}h1{font-size:22px;letter-spacing:3px;margin:0}main{max-width:1050px;margin:28px auto;padding:0 18px}.muted{color:var(--muted)}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px}.panel{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px;margin-bottom:14px}input,button,select,textarea{font:inherit;border-radius:9px;padding:11px;background:#0d1118;color:#fff;border:1px solid var(--line);width:100%;margin:5px 0}button{background:var(--accent);color:#10140a;border:0;font-weight:700;cursor:pointer}button.secondary{background:#252d3a;color:white}label{display:block;color:var(--muted);font-size:13px;margin-top:8px}.hidden{display:none}.metric{font-size:28px;font-weight:750}.exercise{padding:10px 0;border-bottom:1px solid var(--line)}.exercise:last-child{border:0}.exercise input{width:auto;margin-right:8px}.topline{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+</style></head>
+<body>
+<header><h1>ATHLETE<span style="color:var(--accent)">.</span></h1><span class="muted">TRAIN SMART · RECOVER WELL</span></header>
+<main>
+<section id="auth" class="panel" style="max-width:430px;margin:50px auto">
+<h2>Welcome to ATHLETE</h2><p class="muted">Create an account or sign in to save your training dashboard.</p>
+<label>Email</label><input id="email" type="email" autocomplete="email" placeholder="you@example.com">
+<label>Password</label><input id="password" type="password" autocomplete="current-password" placeholder="At least 6 characters">
+<button id="signup">Create account</button><button id="signin" class="secondary">Sign in</button><p id="authmsg" class="muted"></p>
+</section>
+<section id="app" class="hidden">
+<div class="topline"><div><h2 id="hello">Your dashboard</h2><p class="muted">Your progress is private to your account.</p></div><button id="logout" class="secondary" style="width:auto">Sign out</button></div>
+<div class="grid">
+<div class="panel"><div class="muted">Latest body-weight entry</div><div class="metric" id="latestWeight">—</div></div>
+<div class="panel"><div class="muted">Run distance logged</div><div class="metric" id="latestRun">—</div></div>
+<div class="panel"><div class="muted">Training sessions saved</div><div class="metric" id="sessionCount">0</div></div>
+</div>
+<div class="grid">
+<section class="panel"><h3>Profile</h3><label>Display name</label><input id="displayName" placeholder="Your name"><label>Training goal</label><input id="goal" placeholder="e.g. General athletic development"><button id="saveProfile">Save profile</button><p id="profilemsg" class="muted"></p></section>
+<section class="panel"><h3>Log progress</h3><label>Body weight (kg)</label><input id="weight" type="number" min="1" max="300" step=".1" placeholder="kg"><button id="saveWeight">Save weight</button><label>Run distance (km)</label><input id="distance" type="number" min="0" max="100" step=".1" placeholder="km"><label>Run duration (minutes)</label><input id="duration" type="number" min="1" max="600" placeholder="minutes"><button id="saveRun">Save run</button><p id="logmsg" class="muted"></p></section>
+</div>
+<section class="panel"><h3>Weekly training plan</h3><p class="muted">Use controlled technique, leave recovery time, and adjust loads to your ability. Sunday is recovery.</p><div id="plan"></div></section>
+<section class="panel"><h3>Training session notes</h3><label>What did you train today?</label><textarea id="notes" rows="3" placeholder="Exercises, sets, effort, and how you felt..."></textarea><button id="saveSession">Save session</button><div id="history" class="muted"></div></section>
+</section>
+</main>
+<script>
+const SUPABASE_URL="YOUR_SUPABASE_URL";
+const SUPABASE_ANON_KEY="YOUR_SUPABASE_ANON_KEY";
+const configured=!SUPABASE_URL.startsWith("YOUR_")&&!SUPABASE_ANON_KEY.startsWith("YOUR_");
+const sb=configured?window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY):null;
+const $=id=>document.getElementById(id);let user=null;
+const plan=[
+["Monday · Push A","Incline dumbbell press 3×8–10; Machine chest press 3×10–12; Seated shoulder press 2×8–12; Cable lateral raise 3×12–15; Rope pushdown 3×10–15; Cable fly 2×12–15"],
+["Tuesday · Pull A","Pull-ups or assisted 3×6–10; Chest-supported row 3×8–12; Lat pulldown 2×10–12; Reverse pec deck 3×12–15; Dumbbell curl 3×10–12; Hammer curl 2×10–12"],
+["Wednesday · Legs A","Squat 3×6–10; Romanian deadlift 3×8–10; Leg press 2×10–12; Seated leg curl 2×12–15; Standing calf raise 3×12–15; Plank 3 sets"],
+["Thursday · Push B","Medicine-ball chest pass 3×5; Flat dumbbell press 3×8–12; Incline machine press 2×10–12; Shoulder press 2×10; Lateral raise 3×12–15; Triceps work 4 sets"],
+["Friday · Pull B","Assisted pull-ups 3×8–10; Seated cable row 3×8–12; Single-arm cable row 2×10–12; Face pull 2×12–15; EZ curl 3×10–12; Incline curl 2×10–12"],
+["Saturday · Legs B","Box jump 3×3 (only with safe landing/coach guidance); Bulgarian split squat 2×10 each; Hip thrust 3×10–12; Leg curl 3×10–12; Leg extension 2×12; Seated calf raise 3×12–15"],
+["Sunday · Recovery","Rest, easy walking or gentle mobility."]
+];
+$("plan").innerHTML=plan.map(([d,x])=>'<div class="exercise"><b>'+d+'</b><p class="muted">'+x+'</p></div>').join("");
+function show(msg,id="authmsg"){ $(id).textContent=msg; }
+async function refresh(){
+ const {data:p}=await sb.from("profiles").select("*").eq("id",user.id).maybeSingle();
+ $("displayName").value=p?.display_name||"";$("goal").value=p?.goal||"";$("hello").textContent="Welcome"+(p?.display_name?", "+p.display_name:"");
+ const {data:w}=await sb.from("weight_logs").select("weight_kg,logged_at").order("logged_at",{ascending:false}).limit(1);
+ $("latestWeight").textContent=w?.[0]?w[0].weight_kg+" kg":"—";
+ const {data:r}=await sb.from("run_logs").select("distance_km").order("logged_at",{ascending:false}).limit(1);
+ $("latestRun").textContent=r?.[0]?r[0].distance_km+" km":"—";
+ const {data:s}=await sb.from("training_sessions").select("id,notes,trained_at").order("trained_at",{ascending:false}).limit(8);
+ $("sessionCount").textContent=String(s?.length||0);$("history").innerHTML=(s||[]).map(v=>'<p>• '+new Date(v.trained_at).toLocaleDateString()+' — '+(v.notes||"Training session")+'</p>').join("");
+}
+async function init(){if(!configured){show("Setup needed: add your Supabase project URL and anon key in index.html.");return;}const {data:{session}}=await sb.auth.getSession();if(session){user=session.user;$("auth").classList.add("hidden");$("app").classList.remove("hidden");await refresh();}}
+$("signup").onclick=async()=>{if(!configured)return show("The site owner must finish Supabase setup first.");const {error}=await sb.auth.signUp({email:$("email").value,password:$("password").value});show(error?.message||"Account created. Check your email if confirmation is enabled.");};
+$("signin").onclick=async()=>{if(!configured)return show("The site owner must finish Supabase setup first.");const {data,error}=await sb.auth.signInWithPassword({email:$("email").value,password:$("password").value});if(error)return show(error.message);user=data.user;$("auth").classList.add("hidden");$("app").classList.remove("hidden");await refresh();};
+$("logout").onclick=async()=>{await sb.auth.signOut();location.reload();};
+$("saveProfile").onclick=async()=>{const {error}=await sb.from("profiles").upsert({id:user.id,display_name:$("displayName").value,goal:$("goal").value});show(error?.message||"Profile saved.","profilemsg");await refresh();};
+$("saveWeight").onclick=async()=>{const n=Number($("weight").value);if(!(n>0))return show("Enter a valid weight.","logmsg");const {error}=await sb.from("weight_logs").insert({user_id:user.id,weight_kg:n});show(error?.message||"Weight saved.","logmsg");await refresh();};
+$("saveRun").onclick=async()=>{const d=Number($("distance").value),t=Number($("duration").value);if(!(d>0&&t>0))return show("Enter a valid distance and duration.","logmsg");const {error}=await sb.from("run_logs").insert({user_id:user.id,distance_km:d,duration_minutes:t});show(error?.message||"Run saved.","logmsg");await refresh();};
+$("saveSession").onclick=async()=>{const {error}=await sb.from("training_sessions").insert({user_id:user.id,notes:$("notes").value});show(error?.message||"Session saved.","profilemsg");$("notes").value="";await refresh();};
+init();
+</script></body></html>
